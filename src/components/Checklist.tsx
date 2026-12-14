@@ -6,6 +6,7 @@ import {
   CloudOff,
   CloudUpload,
   LayoutGrid,
+  ListChecks,
   Lock,
   LockOpen,
   type LucideIcon,
@@ -19,11 +20,12 @@ import { BlockSheet } from '@/components/BlockSheet'
 import { DayEndedView, DayEndSheet } from '@/components/DayEnd'
 import { FloorGrid } from '@/components/FloorGrid'
 import { RoomCarousel } from '@/components/RoomCarousel'
+import { TodaySheet } from '@/components/TodaySheet'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { WorkerName } from '@/components/WorkerName'
 import { LangContext, type Lang, loadLang, type Messages, saveLang, useMessages } from '@/lib/i18n'
-import { itemState, type Records, tally } from '@/lib/records'
+import { doneItemsOn, itemState, type Records, tally } from '@/lib/records'
 import { FLOORS, type Room, ROOMS, suiteNumber, type Task } from '@/lib/rooms'
 import { IS_PRACTICE_MODE, type SyncStatus, useRecords } from '@/lib/useRecords'
 import { useToday } from '@/lib/useToday'
@@ -106,9 +108,11 @@ interface FloorViewProps {
   records: Records
   mark: (room: number, task: Task, done: boolean) => void
   setBlock: (room: number, reason: string | null) => void
+  todayCount: number
+  onShowToday: () => void
 }
 
-function FloorView({ floor, records, mark, setBlock }: FloorViewProps) {
+function FloorView({ floor, records, mark, setBlock, todayCount, onShowToday }: FloorViewProps) {
   const t = useMessages()
   const rooms = roomsOn(floor)
   const [index, setIndex] = useState(() => Math.max(0, rooms.findIndex((room) => isOpen(room, records))))
@@ -258,7 +262,21 @@ function FloorView({ floor, records, mark, setBlock }: FloorViewProps) {
         </Button>
       </nav>
 
-      <div className="shrink-0 px-5 pt-3">
+      {/* Today's list sits beside the big button in every state, so the big button never changes width. */}
+      <div className="grid shrink-0 grid-cols-[5.5rem_1fr] gap-2 px-5 pt-3">
+        <Button
+          variant="outline"
+          className="h-20 flex-col gap-1 rounded-2xl px-1 text-base tabular-nums"
+          aria-label={t.todayListOpen}
+          disabled={showGrid}
+          onClick={() => {
+            setIsConfirmingUndo(false)
+            onShowToday()
+          }}
+        >
+          <ListChecks className="size-6 text-done" aria-hidden="true" />
+          {t.todayListButton(todayCount)}
+        </Button>
         {state === 'done' && (
           <Button
             variant={isConfirmingUndo ? 'destructive' : 'outline'}
@@ -386,6 +404,7 @@ function ChecklistBody({ worker, onChangeWorker }: ChecklistBodyProps) {
   const today = useToday()
   const [floor, setFloor] = useState(() => FLOORS.find((f) => tally(roomsOn(f), records).open > 0) ?? FLOORS[0])
   const [isDayEndSheetOpen, setIsDayEndSheetOpen] = useState(false)
+  const [isTodaySheetOpen, setIsTodaySheetOpen] = useState(false)
   const dayEnd = records.dayEnds[today]
 
   return (
@@ -401,10 +420,21 @@ function ChecklistBody({ worker, onChangeWorker }: ChecklistBodyProps) {
       ) : (
         <>
           <FloorTabs floor={floor} records={records} onSelect={setFloor} />
-          <FloorView key={floor} floor={floor} records={records} mark={mark} setBlock={setBlock} />
+          <FloorView
+            key={floor}
+            floor={floor}
+            records={records}
+            mark={mark}
+            setBlock={setBlock}
+            todayCount={doneItemsOn(records, ROOMS, today).length}
+            onShowToday={() => setIsTodaySheetOpen(true)}
+          />
         </>
       )}
       <SyncStatusLine status={status} pendingCount={pendingCount} />
+      {isTodaySheetOpen && !dayEnd && (
+        <TodaySheet records={records} today={today} onClose={() => setIsTodaySheetOpen(false)} />
+      )}
       {isDayEndSheetOpen && !dayEnd && (
         <DayEndSheet
           records={records}
