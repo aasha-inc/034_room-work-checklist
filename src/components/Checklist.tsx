@@ -106,11 +106,9 @@ interface FloorViewProps {
   records: Records
   mark: (room: number, task: Task, done: boolean) => void
   setBlock: (room: number, reason: string | null) => void
-  todayCount: number
-  onShowToday: () => void
 }
 
-function FloorView({ floor, records, mark, setBlock, todayCount, onShowToday }: FloorViewProps) {
+function FloorView({ floor, records, mark, setBlock }: FloorViewProps) {
   const t = useMessages()
   const rooms = roomsOn(floor)
   const [index, setIndex] = useState(() => Math.max(0, rooms.findIndex((room) => isOpen(room, records))))
@@ -260,21 +258,7 @@ function FloorView({ floor, records, mark, setBlock, todayCount, onShowToday }: 
         </Button>
       </nav>
 
-      {/* Today's list sits beside the big button in every state, so the big button never changes width. */}
-      <div className="grid shrink-0 grid-cols-[5.5rem_1fr] gap-2 px-5 pt-3">
-        <Button
-          variant="outline"
-          className="h-20 flex-col gap-1 rounded-2xl px-1 text-base tabular-nums"
-          aria-label={t.todayListOpen}
-          disabled={showGrid}
-          onClick={() => {
-            setIsConfirmingUndo(false)
-            onShowToday()
-          }}
-        >
-          <ListChecks className="size-6 text-done" aria-hidden="true" />
-          {t.todayListButton(todayCount)}
-        </Button>
+      <div className="shrink-0 px-5 pt-3">
         {state === 'done' && (
           <Button
             variant={isConfirmingUndo ? 'destructive' : 'outline'}
@@ -361,36 +345,54 @@ interface WorkerLineProps {
   worker: string
   records: Records
   onChange: () => void
+  todayCount: number
+  onShowToday: () => void
   /** Absent while the day is already over. */
   onEndDay?: () => void
 }
 
-function WorkerLine({ worker, records, onChange, onEndDay }: WorkerLineProps) {
+function WorkerLine({ worker, records, onChange, todayCount, onShowToday, onEndDay }: WorkerLineProps) {
   const t = useMessages()
   const overall = tally(ROOMS, records)
   return (
-    <header className="flex shrink-0 items-center justify-between gap-2 px-5 pt-3 text-sm text-muted-foreground tabular-nums">
-      <div className="flex flex-col">
-        <button type="button" onClick={onChange} className="flex h-8 items-center gap-1.5 text-base text-foreground">
-          <UserRound className="size-4" aria-hidden="true" />
-          {worker}
-          <span className="text-sm text-muted-foreground underline underline-offset-2">{t.change}</span>
+    <header className="flex shrink-0 flex-col gap-2 px-5 pt-3 text-sm text-muted-foreground tabular-nums">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onChange}
+          className="flex h-8 min-w-0 items-center gap-1.5 text-base whitespace-nowrap text-foreground"
+        >
+          <UserRound className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{worker}</span>
+          <span className="shrink-0 text-sm text-muted-foreground underline underline-offset-2">{t.change}</span>
         </button>
-        <span className="text-xs">
+        <span className="shrink-0 text-xs">
           {t.overall(overall.done, overall.total)}
           {overall.blockedRooms > 0 && t.blockedRooms(overall.blockedRooms)}
         </span>
       </div>
-      {onEndDay && (
+      {/* Today's list stays after the day is ended, so the day's work can still be checked. */}
+      <div className={cn('grid gap-2', onEndDay && 'grid-cols-2')}>
         <Button
           variant="outline"
-          className="h-11 gap-1.5 rounded-xl border-destructive px-3 text-sm text-destructive hover:bg-destructive/5 hover:text-destructive"
-          onClick={onEndDay}
+          className="h-11 gap-1.5 rounded-xl px-2 text-sm text-foreground"
+          aria-label={t.todayListOpen}
+          onClick={onShowToday}
         >
-          <MoonStar className="size-4" aria-hidden="true" />
-          {t.endDayButton}
+          <ListChecks className="size-4 text-done" aria-hidden="true" />
+          {t.todayListButton(todayCount)}
         </Button>
-      )}
+        {onEndDay && (
+          <Button
+            variant="outline"
+            className="h-11 gap-1.5 rounded-xl border-destructive px-2 text-sm text-destructive hover:bg-destructive/5 hover:text-destructive"
+            onClick={onEndDay}
+          >
+            <MoonStar className="size-4" aria-hidden="true" />
+            {t.endDayButton}
+          </Button>
+        )}
+      </div>
     </header>
   )
 }
@@ -414,6 +416,8 @@ function ChecklistBody({ worker, onChangeWorker }: ChecklistBodyProps) {
         worker={worker}
         records={records}
         onChange={onChangeWorker}
+        todayCount={doneItemsOn(records, ROOMS, today).length}
+        onShowToday={() => setIsTodaySheetOpen(true)}
         onEndDay={dayEnd ? undefined : () => setIsDayEndSheetOpen(true)}
       />
       {dayEnd ? (
@@ -421,19 +425,11 @@ function ChecklistBody({ worker, onChangeWorker }: ChecklistBodyProps) {
       ) : (
         <>
           <FloorTabs floor={floor} records={records} onSelect={setFloor} />
-          <FloorView
-            key={floor}
-            floor={floor}
-            records={records}
-            mark={mark}
-            setBlock={setBlock}
-            todayCount={doneItemsOn(records, ROOMS, today).length}
-            onShowToday={() => setIsTodaySheetOpen(true)}
-          />
+          <FloorView key={floor} floor={floor} records={records} mark={mark} setBlock={setBlock} />
         </>
       )}
       <SyncStatusLine status={status} pendingCount={pendingCount} />
-      {isTodaySheetOpen && !dayEnd && (
+      {isTodaySheetOpen && (
         <TodaySheet records={records} today={today} onClose={() => setIsTodaySheetOpen(false)} />
       )}
       {isDayEndSheetOpen && !dayEnd && (
