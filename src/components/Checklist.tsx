@@ -2,9 +2,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  CloudCheck,
   CloudOff,
-  CloudUpload,
   LayoutGrid,
   ListChecks,
   Lock,
@@ -321,17 +319,19 @@ function FloorView({ floor, records, mark, setBlock, todayCount, onShowToday }: 
   )
 }
 
-const SYNC_VIEW: Record<SyncStatus, { icon: LucideIcon; text: (t: Messages) => string; className: string }> = {
+// Only what needs the worker's attention is spelled out. A phone that saves to the real records just
+// carries a small mark; a phone without the key says so plainly, since its work is not recorded.
+const SYNC_VIEW: Record<'local' | 'waiting' | 'rejected', { icon: LucideIcon; text: (t: Messages) => string; className: string }> = {
   local: {
     icon: CloudOff,
     text: (t) => (IS_PRACTICE_MODE ? t.syncLocalPractice : t.syncLocal),
-    className: IS_PRACTICE_MODE ? 'text-amber-700' : 'text-muted-foreground',
+    className: 'mx-5 mt-2 rounded-xl border border-amber-500 bg-amber-50 px-3 py-2 font-semibold text-amber-900',
   },
-  syncing: { icon: CloudUpload, text: (t) => t.syncing, className: 'text-muted-foreground' },
-  synced: { icon: CloudCheck, text: (t) => t.synced, className: 'text-done' },
-  waiting: { icon: CloudOff, text: (t) => t.syncWaiting, className: 'text-amber-700' },
-  rejected: { icon: TriangleAlert, text: (t) => t.syncRejected, className: 'text-destructive' },
+  waiting: { icon: CloudOff, text: (t) => t.syncWaiting, className: 'px-5 pt-2 text-amber-700' },
+  rejected: { icon: TriangleAlert, text: (t) => t.syncRejected, className: 'px-5 pt-2 text-destructive' },
 }
+
+const SAFE_BOTTOM = 'mb-[max(0.75rem,env(safe-area-inset-bottom))]'
 
 interface SyncStatusLineProps {
   status: SyncStatus
@@ -340,16 +340,17 @@ interface SyncStatusLineProps {
 
 function SyncStatusLine({ status, pendingCount }: SyncStatusLineProps) {
   const t = useMessages()
+  if (status === 'synced' || status === 'syncing') {
+    return (
+      <p role="status" className={cn('shrink-0 pt-2 text-center text-[11px] tracking-wide text-muted-foreground/70', SAFE_BOTTOM)}>
+        production
+      </p>
+    )
+  }
   const { icon: Icon, text, className } = SYNC_VIEW[status]
   return (
-    <p
-      role="status"
-      className={cn(
-        'flex shrink-0 items-center justify-center gap-1.5 px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm',
-        className,
-      )}
-    >
-      <Icon className="size-4" aria-hidden="true" />
+    <p role="status" className={cn('flex shrink-0 items-center justify-center gap-1.5 text-sm', SAFE_BOTTOM, className)}>
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
       {text(t)}
       {status !== 'local' && pendingCount > 0 && t.unsent(pendingCount)}
     </p>

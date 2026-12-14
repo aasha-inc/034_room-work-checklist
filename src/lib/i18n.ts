@@ -93,9 +93,7 @@ const ja = {
 
   // Sync status
   syncLocalPractice: '検証用：この端末にだけ保存（本番の記録には残りません）',
-  syncLocal: 'この端末にだけ保存しています',
-  syncing: '送信中…',
-  synced: '保存済み',
+  syncLocal: '鍵がありません。本番の記録に残りません',
   syncWaiting: '電波を待っています。自動で再送します',
   syncRejected: '保存できません。管理者に連絡してください',
   unsent: (n: number) => `（未送信 ${n} 件）`,
@@ -177,9 +175,7 @@ const en: Messages = {
   blockSubmit: 'Block',
 
   syncLocalPractice: 'Practice: saved on this phone only (not in the real records)',
-  syncLocal: 'Saved on this phone only',
-  syncing: 'Sending…',
-  synced: 'Saved',
+  syncLocal: 'No key: not saved to the real records',
   syncWaiting: 'Waiting for signal. It will resend by itself',
   syncRejected: 'Cannot save. Please contact the manager',
   unsent: (n) => ` (${n} not sent)`,
