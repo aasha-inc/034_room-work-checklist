@@ -2,10 +2,9 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  CloudCheck,
   CloudOff,
-  CloudUpload,
   LayoutGrid,
+  ListChecks,
   Lock,
   LockOpen,
   type LucideIcon,
@@ -19,11 +18,12 @@ import { BlockSheet } from '@/components/BlockSheet'
 import { DayEndedView, DayEndSheet } from '@/components/DayEnd'
 import { FloorGrid } from '@/components/FloorGrid'
 import { RoomCarousel } from '@/components/RoomCarousel'
+import { TodaySheet } from '@/components/TodaySheet'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { WorkerName } from '@/components/WorkerName'
 import { LangContext, type Lang, loadLang, type Messages, saveLang, useMessages } from '@/lib/i18n'
-import { itemState, type Records, tally } from '@/lib/records'
+import { doneItemsOn, itemState, type Records, tally } from '@/lib/records'
 import { FLOORS, type Room, ROOMS, suiteNumber, type Task } from '@/lib/rooms'
 import { IS_PRACTICE_MODE, type SyncStatus, useRecords } from '@/lib/useRecords'
 import { useToday } from '@/lib/useToday'
@@ -106,9 +106,11 @@ interface FloorViewProps {
   records: Records
   mark: (room: number, task: Task, done: boolean) => void
   setBlock: (room: number, reason: string | null) => void
+  todayCount: number
+  onShowToday: () => void
 }
 
-function FloorView({ floor, records, mark, setBlock }: FloorViewProps) {
+function FloorView({ floor, records, mark, setBlock, todayCount, onShowToday }: FloorViewProps) {
   const t = useMessages()
   const rooms = roomsOn(floor)
   const [index, setIndex] = useState(() => Math.max(0, rooms.findIndex((room) => isOpen(room, records))))
@@ -258,7 +260,21 @@ function FloorView({ floor, records, mark, setBlock }: FloorViewProps) {
         </Button>
       </nav>
 
-      <div className="shrink-0 px-5 pt-3">
+      {/* Today's list sits beside the big button in every state, so the big button never changes width. */}
+      <div className="grid shrink-0 grid-cols-[5.5rem_1fr] gap-2 px-5 pt-3">
+        <Button
+          variant="outline"
+          className="h-20 flex-col gap-1 rounded-2xl px-1 text-base tabular-nums"
+          aria-label={t.todayListOpen}
+          disabled={showGrid}
+          onClick={() => {
+            setIsConfirmingUndo(false)
+            onShowToday()
+          }}
+        >
+          <ListChecks className="size-6 text-done" aria-hidden="true" />
+          {t.todayListButton(todayCount)}
+        </Button>
         {state === 'done' && (
           <Button
             variant={isConfirmingUndo ? 'destructive' : 'outline'}
@@ -303,17 +319,19 @@ function FloorView({ floor, records, mark, setBlock }: FloorViewProps) {
   )
 }
 
-const SYNC_VIEW: Record<SyncStatus, { icon: LucideIcon; text: (t: Messages) => string; className: string }> = {
+// Only what needs the worker's attention is spelled out. A phone that saves to the real records just
+// carries a small mark; a phone without the key says so plainly, since its work is not recorded.
+const SYNC_VIEW: Record<'local' | 'waiting' | 'rejected', { icon: LucideIcon; text: (t: Messages) => string; className: string }> = {
   local: {
     icon: CloudOff,
     text: (t) => (IS_PRACTICE_MODE ? t.syncLocalPractice : t.syncLocal),
-    className: IS_PRACTICE_MODE ? 'text-amber-700' : 'text-muted-foreground',
+    className: 'mx-5 mt-2 rounded-xl border border-amber-500 bg-amber-50 px-3 py-2 font-semibold text-amber-900',
   },
-  syncing: { icon: CloudUpload, text: (t) => t.syncing, className: 'text-muted-foreground' },
-  synced: { icon: CloudCheck, text: (t) => t.synced, className: 'text-done' },
-  waiting: { icon: CloudOff, text: (t) => t.syncWaiting, className: 'text-amber-700' },
-  rejected: { icon: TriangleAlert, text: (t) => t.syncRejected, className: 'text-destructive' },
+  waiting: { icon: CloudOff, text: (t) => t.syncWaiting, className: 'px-5 pt-2 text-amber-700' },
+  rejected: { icon: TriangleAlert, text: (t) => t.syncRejected, className: 'px-5 pt-2 text-destructive' },
 }
+
+const SAFE_BOTTOM = 'mb-[max(0.75rem,env(safe-area-inset-bottom))]'
 
 interface SyncStatusLineProps {
   status: SyncStatus
@@ -322,16 +340,17 @@ interface SyncStatusLineProps {
 
 function SyncStatusLine({ status, pendingCount }: SyncStatusLineProps) {
   const t = useMessages()
+  if (status === 'synced' || status === 'syncing') {
+    return (
+      <p role="status" className={cn('shrink-0 pt-2 text-center text-[11px] tracking-wide text-muted-foreground/70', SAFE_BOTTOM)}>
+        production
+      </p>
+    )
+  }
   const { icon: Icon, text, className } = SYNC_VIEW[status]
   return (
-    <p
-      role="status"
-      className={cn(
-        'flex shrink-0 items-center justify-center gap-1.5 px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm',
-        className,
-      )}
-    >
-      <Icon className="size-4" aria-hidden="true" />
+    <p role="status" className={cn('flex shrink-0 items-center justify-center gap-1.5 text-sm', SAFE_BOTTOM, className)}>
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
       {text(t)}
       {status !== 'local' && pendingCount > 0 && t.unsent(pendingCount)}
     </p>
@@ -386,6 +405,7 @@ function ChecklistBody({ worker, onChangeWorker }: ChecklistBodyProps) {
   const today = useToday()
   const [floor, setFloor] = useState(() => FLOORS.find((f) => tally(roomsOn(f), records).open > 0) ?? FLOORS[0])
   const [isDayEndSheetOpen, setIsDayEndSheetOpen] = useState(false)
+  const [isTodaySheetOpen, setIsTodaySheetOpen] = useState(false)
   const dayEnd = records.dayEnds[today]
 
   return (
@@ -401,10 +421,21 @@ function ChecklistBody({ worker, onChangeWorker }: ChecklistBodyProps) {
       ) : (
         <>
           <FloorTabs floor={floor} records={records} onSelect={setFloor} />
-          <FloorView key={floor} floor={floor} records={records} mark={mark} setBlock={setBlock} />
+          <FloorView
+            key={floor}
+            floor={floor}
+            records={records}
+            mark={mark}
+            setBlock={setBlock}
+            todayCount={doneItemsOn(records, ROOMS, today).length}
+            onShowToday={() => setIsTodaySheetOpen(true)}
+          />
         </>
       )}
       <SyncStatusLine status={status} pendingCount={pendingCount} />
+      {isTodaySheetOpen && !dayEnd && (
+        <TodaySheet records={records} today={today} onClose={() => setIsTodaySheetOpen(false)} />
+      )}
       {isDayEndSheetOpen && !dayEnd && (
         <DayEndSheet
           records={records}

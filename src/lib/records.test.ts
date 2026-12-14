@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   applyOps,
+  doneItemsOn,
   doneOn,
   EMPTY_RECORDS,
   formatDay,
@@ -201,5 +202,26 @@ describe('day end', () => {
 
     expect(doneOn(records, '2026-12-07')).toBe(2)
     expect(doneOn(records, '2026-12-08')).toBe(1)
+  })
+})
+
+describe('doneItemsOn', () => {
+  test('lists the day\'s finished work, latest first, and skips other days', () => {
+    const records: Records = {
+      ...EMPTY_RECORDS,
+      done: {
+        '3301:door': AKITA,
+        '3302:np': FURUDATE,
+        '3303:door': { doneAt: '2026-12-08T09:00:00+09:00', by: '秋田' },
+      },
+    }
+    expect(doneItemsOn(records, ROOMS, '2026-12-07').map(({ room, done }) => [room.room, room.task, done.by])).toEqual([
+      [3302, 'np', '古舘'],
+      [3301, 'door', '秋田'],
+    ])
+  })
+
+  test('is empty when nothing was finished that day', () => {
+    expect(doneItemsOn(EMPTY_RECORDS, ROOMS, '2026-12-07')).toEqual([])
   })
 })

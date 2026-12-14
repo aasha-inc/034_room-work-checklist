@@ -163,6 +163,16 @@ export function doneOn(records: Records, date: string): number {
   return Object.values(records.done).filter((done) => done.doneAt.startsWith(date)).length
 }
 
+/** Pieces of work finished on a Japan date, latest first. Only work that is still on the job's list. */
+export function doneItemsOn(records: Records, rooms: Room[], date: string): { room: Room; done: Done }[] {
+  return rooms
+    .flatMap((room) => {
+      const done = records.done[itemKey(room)]
+      return done?.doneAt.startsWith(date) ? [{ room, done }] : []
+    })
+    .sort((a, b) => b.done.doneAt.localeCompare(a.done.doneAt))
+}
+
 export type ItemState = 'done' | 'blocked' | 'open'
 
 /** Done wins over blocked: a room blocked after its work was finished still counts as finished. */
